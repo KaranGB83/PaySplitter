@@ -112,7 +112,6 @@ function BillAssignUI({ items, members, onConfirm, onDiscard }) {
     });
 
   const handleConfirm = () => {
-    // Build custom shares from assignments
     const shareMap = {};
     items.forEach(item => {
       const assigned = assignments[item.id] || [];
@@ -186,15 +185,22 @@ function AiBotApp() {
   const [activeTab, setActiveTab] = useState('nl');
   const [savedExpense, setSavedExpense] = useState(null);
 
-  if (!user) { window.location.href = '/accounts/login/'; return null; }
-
+  // FIX 1: useEffect must come before any early return (React Rules of Hooks).
+  // FIX 2: Added .catch() so API failures surface as a toast instead of a
+  //         silent empty groups list.
   useEffect(() => {
-    PS.api('/api/expenses/groups/').then(d => {
-      const arr = Array.isArray(d) ? d : d.results || [];
-      setGroups(arr);
-      if (arr.length > 0) setSelectedGroupId(String(arr[0].id));
-    });
+    if (!user) { window.location.href = '/accounts/login/'; return; }
+    PS.api('/api/expenses/groups/')
+      .then(d => {
+        const arr = Array.isArray(d) ? d : d.results || [];
+        setGroups(arr);
+        if (arr.length > 0) setSelectedGroupId(String(arr[0].id));
+      })
+      .catch(() => PS.toast('Could not load groups — please refresh', 'error'));
   }, []);
+
+  // Guard render after all hooks are declared
+  if (!user) return null;
 
   const selectedGroup = groups.find(g => String(g.id) === selectedGroupId);
 

@@ -42,3 +42,6 @@ read /home/karangb/projects/unicoI/PaySplitter/Unico_Connect_SWE_Intern_May2026.
 
 ## PROMPT 6 claude
 
+https://github.com/KaranGB83/PaySplitter
+
+its showing no groups when clicked on ai parse and chat
