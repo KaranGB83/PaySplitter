@@ -199,6 +199,9 @@
     {% verbatim %}
       /* Wrap EVERYTHING in verbatim so Django doesn't get confused by React's template braces */
 
+      window.PS = window.PS || {};
+      const PS = window.PS;
+
     /* CSRF token */
     PS.getCsrf = () => {
       const m = document.cookie.match(/csrftoken=([^;]+)/);

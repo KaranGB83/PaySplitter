@@ -18,6 +18,20 @@
 
     const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+    const formatApiError = (err) => {
+      console.error('API error', err);
+      if (!err) return 'Request failed';
+      if (typeof err === 'string') return err;
+      if (err.errors) {
+        if (typeof err.errors === 'string') return err.errors;
+        if (Array.isArray(err.errors)) return err.errors.join('; ');
+        return Object.entries(err.errors)
+          .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(' ') : value}`)
+          .join('; ');
+      }
+      return err.error || err.detail || err.message || JSON.stringify(err) || 'Request failed';
+    };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -32,7 +46,7 @@
       PS.toast('Welcome back, ' + user.username + '!');
       setTimeout(() => { window.location.href = '/expenses/'; }, 600);
     } catch (err) {
-      PS.toast(err.error || err.detail || 'Login failed', 'error');
+      PS.toast(formatApiError(err), 'error');
     } finally { setLoading(false); }
   };
 
@@ -53,7 +67,7 @@
       PS.toast('Account created! Welcome to PaySplitter 🎉');
       setTimeout(() => { window.location.href = '/expenses/'; }, 700);
     } catch (err) {
-      PS.toast(err.error || err.detail || 'Registration failed', 'error');
+      PS.toast(formatApiError(err), 'error');
     } finally { setLoading(false); }
   };
 
