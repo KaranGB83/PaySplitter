@@ -1,0 +1,593 @@
+{% extends "base.html" %}
+{% block title %}Groups — PaySplitter{% endblock %}
+
+{% block content %}
+<div id="expenses-root"></div>
+{% endblock %}
+
+{% block scripts %}
+<script type="text/babel">
+{% verbatim %}
+const { useState, useEffect, useCallback } = React;
+
+/* ========== Helper Components ========== */
+function Spinner() {
+  return <div className="ps-spinner"></div>;
+}
+
+function Empty({ icon, title, sub }) {
+  return (
+    <div className="ps-empty">
+      <i className={`bi ${icon}`}></i>
+      <div style={{fontWeight:600, fontSize:'1rem', marginBottom:4}}>{title}</div>
+      {sub && <div style={{fontSize:'0.85rem'}}>{sub}</div>}
+    </div>
+  );
+}
+
+function Modal({ show, title, onClose, children }) {
+  if (!show) return null;
+  return (
+    <div style={{
+      position:'fixed', inset:0, background:'rgba(0,0,0,0.45)',
+      zIndex:2000, display:'flex', alignItems:'center', justifyContent:'center', padding:16
+    }} onClick={e => { if(e.target===e.currentTarget) onClose(); }}>
+      <div className="ps-card" style={{ width:'100%', maxWidth:540, maxHeight:'90vh', overflowY:'auto' }}>
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <h5 style={{margin:0, fontWeight:700}}>{title}</h5>
+          <button onClick={onClose} style={{background:'none',border:'none',fontSize:'1.4rem',cursor:'pointer',color:'var(--ps-muted)'}}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ========== Create Group Modal ========== */
+function CreateGroupModal({ show, onClose, onCreated, allUsers }) {
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  const [selectedMembers, setSelectedMembers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const me = PS.getCurrentUser();
+
+  const toggleMember = (id) =>
+    setSelectedMembers(prev => prev.includes(id) ? prev.filter(x=>x!==id) : [...prev, id]);
+
+  const handleSubmit = async () => {
+    if (!name.trim()) { PS.toast('Group name required', 'error'); return; }
+    setLoading(true);
+    try {
+      const data = await PS.api('/expenses/groups/', {
+        method: 'POST',
+        body: JSON.stringify({ name, description: desc, member_ids: selectedMembers }),
+      });
+      PS.toast('Group created!');
+      onCreated(data);
+      setName(''); setDesc(''); setSelectedMembers([]);
+    } catch (err) {
+      PS.toast(err.error || 'Failed to create group', 'error');
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <Modal show={show} title="Create New Group" onClose={onClose}>
+      <div className="mb-3">
+        <label className="ps-label">Group Name *</label>
+        <input className="ps-input" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Goa Trip 2026" />
+      </div>
+      <div className="mb-3">
+        <label className="ps-label">Description</label>
+        <input className="ps-input" value={desc} onChange={e=>setDesc(e.target.value)} placeholder="optional" />
+      </div>
+      <div className="mb-4">
+        <label className="ps-label">Add Members</label>
+        <div style={{ display:'flex', flexWrap:'wrap', gap:8 }}>
+          {allUsers.filter(u => u.id !== me?.id).map(u => (
+            <button key={u.id} onClick={() => toggleMember(u.id)}
+              style={{
+                padding:'5px 12px', borderRadius:20, border:'1.5px solid',
+                borderColor: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
+                background: selectedMembers.includes(u.id) ? 'var(--ps-primary-light)' : 'transparent',
+                color: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-muted)',
+                cursor:'pointer', fontSize:'0.82rem', fontWeight:600,
+                fontFamily:'Sora,sans-serif'
+              }}>
+              {u.username}
+            </button>
+          ))}
+        </div>
+      </div>
+      <button className="ps-btn ps-btn-primary w-100" onClick={handleSubmit} disabled={loading}>
+        {loading ? 'Creating…' : 'Create Group'}
+      </button>
+    </Modal>
+  );
+}
+
+/* ========== Add Expense Modal ========== */
+function AddExpenseModal({ show, onClose, group, onAdded }) {
+  const me = PS.getCurrentUser();
+  const [form, setForm] = useState({
+    description:'', amount:'', payer_id: me?.id || '',
+    date: new Date().toISOString().split('T')[0],
+    split_mode:'equal', currency:'INR'
+  });
+  const [customShares, setCustomShares] = useState({});
+  const [selectedMembers, setSelectedMembers] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (group) {
+      setSelectedMembers(group.members.map(m => m.id));
+    }
+  }, [group]);
+
+  const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const totalPaise = Math.round((parseFloat(form.amount) || 0) * 100);
+
+  const handleSubmit = async () => {
+    if (!form.description || !form.amount) { PS.toast('Description and amount required', 'error'); return; }
+    setLoading(true);
+    try {
+      const payload = {
+        description: form.description,
+        amount_paise: totalPaise,
+        payer_id: parseInt(form.payer_id),
+        date: form.date,
+        split_mode: form.split_mode,
+        currency: form.currency,
+        member_ids: selectedMembers,
+        custom_shares: form.split_mode === 'custom' ? customShares : {},
+      };
+      const data = await PS.api(`/expenses/groups/${group.id}/expenses/`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      PS.toast('Expense added!');
+      onAdded(data);
+      setForm({ description:'', amount:'', payer_id: me?.id||'', date:new Date().toISOString().split('T')[0], split_mode:'equal', currency:'INR' });
+    } catch (err) {
+      PS.toast(err.error || JSON.stringify(err) || 'Failed to add expense', 'error');
+    } finally { setLoading(false); }
+  };
+
+  if (!group) return null;
+  const members = group.members || [];
+
+  return (
+    <Modal show={show} title="Add Expense" onClose={onClose}>
+      <div className="row g-3">
+        <div className="col-12">
+          <label className="ps-label">Description *</label>
+          <input className="ps-input" value={form.description} onChange={e=>update('description',e.target.value)} placeholder="e.g. Dinner at Trishna" />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Amount (₹) *</label>
+          <input className="ps-input" type="number" min="0" step="0.01" value={form.amount}
+            onChange={e=>update('amount',e.target.value)} placeholder="0.00" />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Date</label>
+          <input className="ps-input" type="date" value={form.date} onChange={e=>update('date',e.target.value)} />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Paid By</label>
+          <select className="ps-input" value={form.payer_id} onChange={e=>update('payer_id',e.target.value)}>
+            {members.map(m => <option key={m.id} value={m.id}>{m.username}</option>)}
+          </select>
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Split Mode</label>
+          <select className="ps-input" value={form.split_mode} onChange={e=>update('split_mode',e.target.value)}>
+            <option value="equal">Equal (all)</option>
+            <option value="subset">Equal (subset)</option>
+            <option value="custom">Custom Amounts</option>
+            <option value="shares">By Weight</option>
+          </select>
+        </div>
+        {form.split_mode !== 'equal' && (
+          <div className="col-12">
+            <label className="ps-label">Select Members</label>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:8 }}>
+              {members.map(m => (
+                <button key={m.id} onClick={() => setSelectedMembers(prev =>
+                  prev.includes(m.id) ? prev.filter(x=>x!==m.id) : [...prev, m.id]
+                )} style={{
+                  padding:'4px 12px', borderRadius:20, border:'1.5px solid',
+                  borderColor: selectedMembers.includes(m.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
+                  background: selectedMembers.includes(m.id) ? 'var(--ps-primary-light)' : 'transparent',
+                  color: selectedMembers.includes(m.id) ? 'var(--ps-primary)' : 'var(--ps-muted)',
+                  cursor:'pointer', fontSize:'0.8rem', fontWeight:600, fontFamily:'Sora,sans-serif'
+                }}>{m.username}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {form.split_mode === 'custom' && selectedMembers.map(id => {
+          const m = members.find(x=>x.id===id);
+          return (
+            <div key={id} className="col-6">
+              <label className="ps-label">{m?.username}</label>
+              <input className="ps-input" type="number" min="0" step="0.01"
+                value={customShares[id] || ''}
+                onChange={e => setCustomShares(prev => ({...prev, [id]: e.target.value}))}
+                placeholder="0.00" />
+            </div>
+          );
+        })}
+      </div>
+      <button className="ps-btn ps-btn-primary w-100 mt-4" onClick={handleSubmit} disabled={loading}>
+        {loading ? 'Adding…' : `Add ₹${(parseFloat(form.amount)||0).toFixed(2)} Expense`}
+      </button>
+    </Modal>
+  );
+}
+
+/* ========== Balance View ========== */
+function BalanceView({ groupId }) {
+  const [balances, setBalances] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    PS.api(`/expenses/groups/${groupId}/balances/`)
+      .then(d => { setBalances(d); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [groupId]);
+
+  if (loading) return <Spinner />;
+  if (!balances) return <Empty icon="bi-exclamation-circle" title="Could not load balances" />;
+
+  const { member_balances = [], settlements = [] } = balances;
+
+  return (
+    <div>
+      {/* Net balances */}
+      <div className="row g-3 mb-4">
+        {member_balances.map(mb => (
+          <div key={mb.user_id} className="col-6 col-md-4 col-lg-3">
+            <div className="ps-card" style={{padding:16}}>
+              <div style={{fontSize:'0.8rem', fontWeight:600, color:'var(--ps-muted)', marginBottom:4}}>
+                {mb.username}
+              </div>
+              <div className={`ps-amount ${mb.net_balance >= 0 ? 'positive' : 'negative'}`}
+                style={{fontSize:'1.1rem'}}>
+                {mb.net_balance >= 0 ? '+' : ''}{PS.formatMoney(mb.net_balance)}
+              </div>
+              <div style={{fontSize:'0.72rem', color:'var(--ps-muted)'}}>
+                {mb.net_balance > 0 ? 'is owed' : mb.net_balance < 0 ? 'owes' : 'settled'}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Settle-up plan */}
+      <div className="ps-card">
+        <h6 style={{fontWeight:700, marginBottom:16}}>
+          <i className="bi bi-arrow-left-right me-2" style={{color:'var(--ps-primary)'}}></i>
+          Settle Up — Minimum {settlements.length} transaction{settlements.length!==1?'s':''}
+        </h6>
+        {settlements.length === 0 ? (
+          <div style={{color:'var(--ps-accent)', fontWeight:600}}>
+            <i className="bi bi-check-circle me-2"></i>All settled up!
+          </div>
+        ) : (
+          <div style={{display:'flex', flexDirection:'column', gap:10}}>
+            {settlements.map((s,i) => (
+              <div key={i} style={{
+                display:'flex', alignItems:'center', gap:10, padding:'12px 16px',
+                background:'var(--ps-bg)', borderRadius:10
+              }}>
+                <span style={{fontWeight:600}}>{s.from_username}</span>
+                <i className="bi bi-arrow-right" style={{color:'var(--ps-primary)'}}></i>
+                <span style={{fontWeight:600}}>{s.to_username}</span>
+                <span className="ms-auto ps-amount" style={{color:'var(--ps-danger)', fontWeight:700}}>
+                  {PS.formatMoney(s.amount_paise)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ========== Expense History ========== */
+function ExpenseHistory({ groupId, members }) {
+  const [expenses, setExpenses] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState({ payer:'', search:'', date_from:'', date_to:'' });
+
+  const load = useCallback(() => {
+    const params = new URLSearchParams();
+    if (filters.payer) params.set('payer_id', filters.payer);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.date_from) params.set('date_from', filters.date_from);
+    if (filters.date_to) params.set('date_to', filters.date_to);
+    PS.api(`/expenses/groups/${groupId}/expenses/?${params}`)
+      .then(d => { setExpenses(d.results || d); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [groupId, filters]);
+
+  useEffect(() => { setLoading(true); load(); }, [load]);
+
+  const upd = (k,v) => setFilters(f => ({...f, [k]:v}));
+
+  if (loading) return <Spinner />;
+
+  return (
+    <div>
+      {/* Filter bar */}
+      <div className="ps-card mb-3" style={{padding:'14px 18px'}}>
+        <div className="row g-2">
+          <div className="col-12 col-md-4">
+            <input className="ps-input" placeholder="🔍 Search expenses..." value={filters.search}
+              onChange={e=>upd('search',e.target.value)} />
+          </div>
+          <div className="col-6 col-md-3">
+            <select className="ps-input" value={filters.payer} onChange={e=>upd('payer',e.target.value)}>
+              <option value="">All payers</option>
+              {(members||[]).map(m=><option key={m.id} value={m.id}>{m.username}</option>)}
+            </select>
+          </div>
+          <div className="col-6 col-md-2">
+            <input className="ps-input" type="date" value={filters.date_from} onChange={e=>upd('date_from',e.target.value)} />
+          </div>
+          <div className="col-6 col-md-2">
+            <input className="ps-input" type="date" value={filters.date_to} onChange={e=>upd('date_to',e.target.value)} />
+          </div>
+        </div>
+      </div>
+
+      {!expenses || expenses.length === 0 ? (
+        <Empty icon="bi-receipt" title="No expenses yet" sub="Add your first expense using the button above" />
+      ) : (
+        <div style={{display:'flex', flexDirection:'column', gap:10}}>
+          {expenses.map(exp => (
+            <div key={exp.id} className="ps-card" style={{padding:'14px 18px'}}>
+              <div className="d-flex align-items-start justify-content-between flex-wrap gap-2">
+                <div>
+                  <div style={{fontWeight:600, fontSize:'0.95rem'}}>{exp.description}</div>
+                  <div style={{fontSize:'0.78rem', color:'var(--ps-muted)', marginTop:2}}>
+                    <i className="bi bi-person me-1"></i>Paid by <strong>{exp.payer_name}</strong>
+                    &nbsp;·&nbsp;
+                    <i className="bi bi-calendar3 me-1"></i>{exp.date}
+                    &nbsp;·&nbsp;
+                    <span className="ps-badge ps-badge-blue">{exp.split_mode}</span>
+                  </div>
+                </div>
+                <div className="ps-amount" style={{fontSize:'1.1rem', fontWeight:700}}>
+                  {PS.formatMoney(exp.amount_paise)}
+                </div>
+              </div>
+              {exp.shares && exp.shares.length > 0 && (
+                <div style={{marginTop:10, display:'flex', flexWrap:'wrap', gap:6}}>
+                  {exp.shares.map(s => (
+                    <span key={s.user_id} style={{
+                      fontSize:'0.75rem', padding:'3px 10px', borderRadius:20,
+                      background:'var(--ps-bg)', border:'1px solid var(--ps-border)'
+                    }}>
+                      {s.username}: {PS.formatMoney(s.amount_paise)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ========== Group Detail Page ========== */
+function GroupDetail({ groupId, onBack }) {
+  const [group, setGroup] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('balances');
+  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    PS.api(`/expenses/groups/${groupId}/`)
+      .then(d => { setGroup(d); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [groupId, refreshKey]);
+
+  const handleAddedExpense = () => {
+    setShowAddExpense(false);
+    setRefreshKey(k => k+1);
+  };
+
+  const handleExportCSV = async () => {
+    try {
+      const res = await fetch(`/expenses/groups/${groupId}/export-csv/`, {
+        headers: { 'Authorization': `Bearer ${PS.getToken()}` }
+      });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${group.name}-expenses.csv`; a.click();
+    } catch(e) { PS.toast('Export failed', 'error'); }
+  };
+
+  if (loading) return <Spinner />;
+  if (!group) return <Empty icon="bi-exclamation-circle" title="Group not found" />;
+
+  const tabs = ['balances', 'expenses', 'members'];
+
+  return (
+    <div>
+      <div className="d-flex align-items-center gap-3 mb-4 flex-wrap">
+        <button className="ps-btn ps-btn-outline ps-btn-sm" onClick={onBack}>
+          <i className="bi bi-arrow-left"></i> Back
+        </button>
+        <div style={{flex:1}}>
+          <h2 style={{margin:0, fontWeight:700}}>{group.name}</h2>
+          {group.description && <p style={{margin:0, fontSize:'0.85rem', color:'var(--ps-muted)'}}>{group.description}</p>}
+        </div>
+        <button className="ps-btn ps-btn-outline ps-btn-sm" onClick={handleExportCSV}>
+          <i className="bi bi-download"></i> Export CSV
+        </button>
+        <button className="ps-btn ps-btn-primary ps-btn-sm" onClick={() => setShowAddExpense(true)}>
+          <i className="bi bi-plus-lg"></i> Add Expense
+        </button>
+      </div>
+
+      {/* Tab nav */}
+      <div style={{display:'flex', gap:4, marginBottom:20, borderBottom:'1.5px solid var(--ps-border)', paddingBottom:0}}>
+        {tabs.map(t => (
+          <button key={t} onClick={() => setActiveTab(t)}
+            style={{
+              background:'none', border:'none', padding:'8px 16px', cursor:'pointer',
+              fontFamily:'Sora,sans-serif', fontWeight:600, fontSize:'0.88rem',
+              color: activeTab===t ? 'var(--ps-primary)' : 'var(--ps-muted)',
+              borderBottom: activeTab===t ? '2.5px solid var(--ps-primary)' : '2.5px solid transparent',
+              transition:'all 0.15s', textTransform:'capitalize'
+            }}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'balances' && <BalanceView key={refreshKey} groupId={groupId} />}
+      {activeTab === 'expenses' && <ExpenseHistory key={refreshKey} groupId={groupId} members={group.members} />}
+      {activeTab === 'members' && (
+        <div className="row g-3">
+          {group.members.map(m => (
+            <div key={m.id} className="col-6 col-md-4 col-lg-3">
+              <div className="ps-card" style={{padding:16, textAlign:'center'}}>
+                <div style={{
+                  width:48, height:48, borderRadius:'50%', background:'var(--ps-primary-light)',
+                  color:'var(--ps-primary)', display:'flex', alignItems:'center', justifyContent:'center',
+                  fontSize:'1.4rem', margin:'0 auto 10px', fontWeight:700
+                }}>
+                  {m.username[0].toUpperCase()}
+                </div>
+                <div style={{fontWeight:600}}>{m.username}</div>
+                <div style={{fontSize:'0.78rem', color:'var(--ps-muted)'}}>{m.email}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <AddExpenseModal show={showAddExpense} onClose={() => setShowAddExpense(false)}
+        group={group} onAdded={handleAddedExpense} />
+    </div>
+  );
+}
+
+/* ========== Groups List Page ========== */
+function GroupsList({ onSelectGroup }) {
+  const [groups, setGroups] = useState(null);
+  const [allUsers, setAllUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      PS.api('/expenses/groups/'),
+      PS.api('/accounts/users/'),
+    ]).then(([g, u]) => {
+      setGroups(Array.isArray(g) ? g : g.results || []);
+      setAllUsers(Array.isArray(u) ? u : u.results || []);
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, []);
+
+  const handleCreated = (g) => {
+    setGroups(prev => [g, ...prev]);
+    setShowCreate(false);
+  };
+
+  if (loading) return <Spinner />;
+
+  return (
+    <div>
+      <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+        <h2 style={{margin:0, fontWeight:700}}>Your Groups</h2>
+        <button className="ps-btn ps-btn-primary" onClick={() => setShowCreate(true)}>
+          <i className="bi bi-plus-lg"></i> New Group
+        </button>
+      </div>
+
+      {!groups || groups.length === 0 ? (
+        <div className="ps-card" style={{padding:60, textAlign:'center'}}>
+          <i className="bi bi-people" style={{fontSize:'3rem', color:'var(--ps-primary)', display:'block', marginBottom:12}}></i>
+          <h5 style={{fontWeight:700}}>No groups yet</h5>
+          <p style={{color:'var(--ps-muted)'}}>Create a group to start splitting expenses with friends</p>
+          <button className="ps-btn ps-btn-primary" onClick={() => setShowCreate(true)}>
+            Create your first group
+          </button>
+        </div>
+      ) : (
+        <div className="row g-3">
+          {groups.map(g => (
+            <div key={g.id} className="col-12 col-md-6 col-lg-4">
+              <div className="ps-card" style={{cursor:'pointer', transition:'transform 0.15s, box-shadow 0.15s'}}
+                onClick={() => onSelectGroup(g.id)}
+                onMouseEnter={e => { e.currentTarget.style.transform='translateY(-2px)'; e.currentTarget.style.boxShadow='0 8px 24px rgba(91,94,244,0.14)'; }}
+                onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow=''; }}>
+                <div className="d-flex align-items-start justify-content-between">
+                  <div>
+                    <div style={{fontWeight:700, fontSize:'1.05rem'}}>{g.name}</div>
+                    {g.description && <div style={{fontSize:'0.82rem', color:'var(--ps-muted)', marginTop:2}}>{g.description}</div>}
+                  </div>
+                  <i className="bi bi-chevron-right" style={{color:'var(--ps-muted)'}}></i>
+                </div>
+                <div style={{marginTop:14, display:'flex', gap:6, flexWrap:'wrap'}}>
+                  {(g.members||[]).slice(0,5).map(m => (
+                    <span key={m.id} title={m.username} style={{
+                      width:28, height:28, borderRadius:'50%', background:'var(--ps-primary-light)',
+                      color:'var(--ps-primary)', display:'inline-flex', alignItems:'center', justifyContent:'center',
+                      fontSize:'0.7rem', fontWeight:700
+                    }}>
+                      {m.username[0].toUpperCase()}
+                    </span>
+                  ))}
+                  {g.members && g.members.length > 5 && (
+                    <span style={{
+                      width:28, height:28, borderRadius:'50%', background:'var(--ps-bg)',
+                      color:'var(--ps-muted)', display:'inline-flex', alignItems:'center', justifyContent:'center',
+                      fontSize:'0.7rem', fontWeight:700, border:'1px solid var(--ps-border)'
+                    }}>+{g.members.length-5}</span>
+                  )}
+                </div>
+                <div style={{marginTop:12, display:'flex', gap:12, fontSize:'0.8rem', color:'var(--ps-muted)'}}>
+                  <span><i className="bi bi-people me-1"></i>{g.member_count || (g.members||[]).length} members</span>
+                  <span><i className="bi bi-receipt me-1"></i>{g.expense_count || 0} expenses</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <CreateGroupModal show={showCreate} onClose={() => setShowCreate(false)}
+        onCreated={handleCreated} allUsers={allUsers} />
+    </div>
+  );
+}
+
+/* ========== Root App ========== */
+function ExpensesApp() {
+  const user = PS.getCurrentUser();
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
+
+  if (!user) {
+    window.location.href = '/accounts/login/';
+    return null;
+  }
+
+  return selectedGroupId
+    ? <GroupDetail groupId={selectedGroupId} onBack={() => setSelectedGroupId(null)} />
+    : <GroupsList onSelectGroup={setSelectedGroupId} />;
+}
+
+ReactDOM.createRoot(document.getElementById('expenses-root')).render(<ExpensesApp />);
+{% endverbatim %}
+</script>
+{% endblock %}

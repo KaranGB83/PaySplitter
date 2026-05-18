@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}PaySplitter{% endblock %}</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --ps-bg: #f4f6fb;
+      --ps-surface: #ffffff;
+      --ps-primary: #5b5ef4;
+      --ps-primary-light: #eeeeff;
+      --ps-accent: #22d3a5;
+      --ps-danger: #f44f5e;
+      --ps-warn: #f9a825;
+      --ps-text: #1a1d2e;
+      --ps-muted: #7b8299;
+      --ps-border: #e3e7f0;
+      --ps-shadow: 0 2px 16px rgba(91,94,244,0.08);
+      --ps-radius: 14px;
+      --ps-navbar-h: 60px;
+    }
+    [data-theme="dark"] {
+      --ps-bg: #13141f;
+      --ps-surface: #1e2030;
+      --ps-primary: #7c7ff7;
+      --ps-primary-light: #2a2b45;
+      --ps-accent: #22d3a5;
+      --ps-danger: #f44f5e;
+      --ps-text: #e8eaf6;
+      --ps-muted: #8b8fa8;
+      --ps-border: #2d3048;
+      --ps-shadow: 0 2px 16px rgba(0,0,0,0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Sora', sans-serif;
+      background: var(--ps-bg);
+      color: var(--ps-text);
+      min-height: 100vh;
+      transition: background 0.2s, color 0.2s;
+    }
+    .ps-navbar {
+      height: var(--ps-navbar-h);
+      background: var(--ps-surface);
+      border-bottom: 1px solid var(--ps-border);
+      box-shadow: var(--ps-shadow);
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 12px;
+    }
+    .ps-logo {
+      font-weight: 700;
+      font-size: 1.2rem;
+      color: var(--ps-primary);
+      text-decoration: none;
+      letter-spacing: -0.5px;
+    }
+    .ps-logo span { color: var(--ps-accent); }
+    .ps-nav-links { display: flex; gap: 4px; align-items: center; flex: 1; }
+    .ps-nav-links a {
+      color: var(--ps-muted);
+      text-decoration: none;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .ps-nav-links a:hover, .ps-nav-links a.active {
+      background: var(--ps-primary-light);
+      color: var(--ps-primary);
+    }
+    .ps-card {
+      background: var(--ps-surface);
+      border-radius: var(--ps-radius);
+      border: 1px solid var(--ps-border);
+      box-shadow: var(--ps-shadow);
+      padding: 24px;
+    }
+    .ps-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 20px; border-radius: 9px; font-size: 0.88rem;
+      font-weight: 600; cursor: pointer; border: none; transition: all 0.15s;
+      font-family: 'Sora', sans-serif;
+    }
+    .ps-btn-primary { background: var(--ps-primary); color: #fff; }
+    .ps-btn-primary:hover { opacity: 0.88; transform: translateY(-1px); }
+    .ps-btn-outline {
+      background: transparent; color: var(--ps-primary);
+      border: 1.5px solid var(--ps-primary);
+    }
+    .ps-btn-outline:hover { background: var(--ps-primary-light); }
+    .ps-btn-danger { background: var(--ps-danger); color: #fff; }
+    .ps-btn-sm { padding: 6px 14px; font-size: 0.8rem; }
+    .ps-badge {
+      display: inline-flex; align-items: center;
+      padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;
+    }
+    .ps-badge-green { background: #d0f5eb; color: #0a8a62; }
+    .ps-badge-red { background: #fde8ea; color: #c0293a; }
+    .ps-badge-blue { background: var(--ps-primary-light); color: var(--ps-primary); }
+    .ps-input {
+      width: 100%; padding: 10px 14px; border-radius: 9px;
+      border: 1.5px solid var(--ps-border); background: var(--ps-bg);
+      color: var(--ps-text); font-size: 0.9rem; font-family: 'Sora', sans-serif;
+      transition: border 0.15s;
+    }
+    .ps-input:focus { outline: none; border-color: var(--ps-primary); }
+    .ps-label {
+      display: block; margin-bottom: 5px; font-size: 0.8rem;
+      font-weight: 600; color: var(--ps-muted); text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .ps-main {
+      padding: 28px 20px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    @media (max-width: 768px) {
+      .ps-main { padding: 16px 12px; }
+      .ps-nav-text { display: none; }
+    }
+    /* Theme toggle */
+    .ps-theme-btn {
+      background: var(--ps-bg); border: 1.5px solid var(--ps-border);
+      border-radius: 8px; padding: 5px 10px; cursor: pointer;
+      color: var(--ps-muted); font-size: 1rem; line-height: 1;
+    }
+    /* Loading spinner */
+    .ps-spinner {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 3px solid var(--ps-border);
+      border-top-color: var(--ps-primary);
+      animation: spin 0.7s linear infinite;
+      margin: 40px auto; display: block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    /* Empty state */
+    .ps-empty {
+      text-align: center; padding: 60px 20px;
+      color: var(--ps-muted);
+    }
+    .ps-empty i { font-size: 3rem; display: block; margin-bottom: 12px; opacity: 0.5; }
+    /* Toast */
+    .ps-toast-container {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+    }
+    .ps-toast {
+      background: var(--ps-surface); border: 1px solid var(--ps-border);
+      border-radius: 10px; padding: 12px 18px; box-shadow: var(--ps-shadow);
+      font-size: 0.88rem; min-width: 220px; pointer-events: all;
+      animation: slideUp 0.25s ease;
+    }
+    .ps-toast.success { border-left: 4px solid var(--ps-accent); }
+    .ps-toast.error { border-left: 4px solid var(--ps-danger); }
+    @keyframes slideUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+    /* Amount display */
+    .ps-amount { font-family: 'DM Mono', monospace; font-weight: 500; }
+    .ps-amount.positive { color: var(--ps-accent); }
+    .ps-amount.negative { color: var(--ps-danger); }
+  </style>
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+  <!-- Navbar rendered by React in #ps-navbar -->
+  <div id="ps-navbar"></div>
+
+  <main class="ps-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <div class="ps-toast-container" id="ps-toasts"></div>
+
+  <!-- React + Babel (CDN, dev mode is fine for assessment) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- ... keep the top part of base.html the same ... -->
+
+  <!-- Shared utilities -->
+  <script type="text/babel">
+    {% verbatim %}
+      /* Wrap EVERYTHING in verbatim so Django doesn't get confused by React's template braces */
+
+    /* CSRF token */
+    PS.getCsrf = () => {
+      const m = document.cookie.match(/csrftoken=([^;]+)/);
+      return m ? m[1] : '';
+    };
+
+    /* Auth token */
+    PS.getToken = () => localStorage.getItem('ps_token') || '';
+    PS.setToken = (t) => localStorage.setItem('ps_token', t);
+    PS.clearToken = () => localStorage.removeItem('ps_token');
+    PS.getCurrentUser = () => {
+      const u = localStorage.getItem('ps_user');
+      return u ? JSON.parse(u) : null;
+    };
+    PS.setCurrentUser = (u) => localStorage.setItem('ps_user', JSON.stringify(u));
+
+    /* Fetch wrapper */
+    PS.api = async (url, opts = {}) => {
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': PS.getCsrf(),
+        ...opts.headers,
+      };
+      const token = PS.getToken();
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(url, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw { status: res.status, ...data };
+      return data;
+    };
+
+    /* Format paise → ₹ */
+    PS.formatMoney = (paise) => {
+      const rupees = (paise / 100).toFixed(2);
+      return `₹${Number(rupees).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    };
+
+    /* Toast */
+    PS.toast = (msg, type = 'success') => {
+      const c = document.getElementById('ps-toasts');
+      if (!c) return;
+      const div = document.createElement('div');
+      div.className = `ps-toast ${type}`;
+      div.textContent = msg;
+      c.appendChild(div);
+      setTimeout(() => div.remove(), 3500);
+    };
+
+    /* Theme toggle */
+    PS.toggleTheme = () => {
+      const html = document.documentElement;
+      const current = html.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      localStorage.setItem('ps_theme', next);
+    };
+    (() => {
+      const saved = localStorage.getItem('ps_theme');
+      if (saved) document.documentElement.setAttribute('data-theme', saved);
+    })();
+
+    /* ===== Shared Navbar Component ===== */
+    function PSNavbar() {
+      const user = PS.getCurrentUser();
+      const path = window.location.pathname;
+      const links = user ? [
+        { href: '/expenses/', label: 'Groups', icon: 'bi-people' },
+        { href: '/messenger/', label: 'Chat', icon: 'bi-chat-dots' },
+        { href: '/aibot/', label: 'AI Parse', icon: 'bi-stars' },
+      ] : [];
+
+      const handleLogout = async () => {
+        try {
+          await PS.api('/api/accounts/logout/', { method: 'POST' });
+        } catch(e) {}
+        PS.clearToken();
+        localStorage.removeItem('ps_user');
+        window.location.href = '/accounts/login/';
+      };
+
+      return (
+        <nav className="ps-navbar">
+          <a href={user ? '/expenses/' : '/accounts/login/'} className="ps-logo">
+            Pay<span>Splitter</span>
+          </a>
+          <div className="ps-nav-links">
+            {links.map(l => (
+              <a key={l.href} href={l.href}
+                className={path.startsWith(l.href) ? 'active' : ''}>
+                <i className={`bi ${l.icon}`}></i>
+                <span className="ps-nav-text"> {l.label}</span>
+              </a>
+            ))}
+          </div>
+          <button className="ps-theme-btn" onClick={PS.toggleTheme} title="Toggle theme">
+            <i className="bi bi-circle-half"></i>
+          </button>
+          {user ? (
+            <div className="d-flex align-items-center gap-2">
+              <span style={{fontSize:'0.82rem', color:'var(--ps-muted)'}}>
+                <i className="bi bi-person-circle me-1"></i>{user.username}
+              </span>
+              <button className="ps-btn ps-btn-outline ps-btn-sm" onClick={handleLogout}>
+                Logout
+              </button>
+            </div>
+          ) : (
+            <a href="/accounts/login/" className="ps-btn ps-btn-primary ps-btn-sm">Sign In</a>
+          )}
+        </nav>
+      );
+    }
+
+    const navRoot = ReactDOM.createRoot(document.getElementById('ps-navbar'));
+    navRoot.render(<PSNavbar />);
+    {% endverbatim %}
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

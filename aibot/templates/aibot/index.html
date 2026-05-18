@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+{% block title %}AI Parse — PaySplitter{% endblock %}
+
+{% block content %}
+<div id="aibot-root"></div>
+{% endblock %}
+
+{% block scripts %}
+<script type="text/babel">
+{% verbatim %}
+const { useState, useEffect } = React;
+
+/* ========== Confirmation Form after AI parse ========== */
+function ParsedExpenseForm({ parsed, group, onConfirm, onDiscard }) {
+  const [form, setForm] = useState({
+    description: parsed.description || '',
+    amount: parsed.amount_paise ? (parsed.amount_paise / 100).toFixed(2) : '',
+    payer_id: parsed.payer_id || '',
+    date: parsed.date || new Date().toISOString().split('T')[0],
+    split_mode: parsed.split_mode || 'equal',
+    member_ids: parsed.member_ids || (group?.members || []).map(m => m.id),
+    custom_shares: parsed.custom_shares || {},
+  });
+
+  const update = (k,v) => setForm(f => ({...f, [k]:v}));
+
+  return (
+    <div className="ps-card" style={{borderLeft:'4px solid var(--ps-accent)'}}>
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <i className="bi bi-robot" style={{color:'var(--ps-accent)', fontSize:'1.2rem'}}></i>
+        <h6 style={{margin:0, fontWeight:700}}>AI Parsed — Review & Confirm</h6>
+        {parsed.confidence && (
+          <span className="ps-badge ps-badge-green ms-auto">
+            {Math.round(parsed.confidence * 100)}% confidence
+          </span>
+        )}
+      </div>
+
+      <div className="row g-3">
+        <div className="col-12">
+          <label className="ps-label">Description</label>
+          <input className="ps-input" value={form.description} onChange={e=>update('description',e.target.value)} />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Amount (₹)</label>
+          <input className="ps-input" type="number" step="0.01" value={form.amount}
+            onChange={e=>update('amount',e.target.value)} />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Date</label>
+          <input className="ps-input" type="date" value={form.date} onChange={e=>update('date',e.target.value)} />
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Paid By</label>
+          <select className="ps-input" value={form.payer_id} onChange={e=>update('payer_id',e.target.value)}>
+            {(group?.members||[]).map(m => <option key={m.id} value={m.id}>{m.username}</option>)}
+          </select>
+        </div>
+        <div className="col-6">
+          <label className="ps-label">Split Mode</label>
+          <select className="ps-input" value={form.split_mode} onChange={e=>update('split_mode',e.target.value)}>
+            <option value="equal">Equal</option>
+            <option value="subset">Subset</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div className="col-12">
+          <label className="ps-label">Members Included</label>
+          <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
+            {(group?.members||[]).map(m => (
+              <button key={m.id} onClick={() => {
+                const prev = form.member_ids;
+                update('member_ids', prev.includes(m.id) ? prev.filter(x=>x!==m.id) : [...prev, m.id]);
+              }} style={{
+                padding:'4px 12px', borderRadius:20, border:'1.5px solid',
+                borderColor: form.member_ids.includes(m.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
+                background: form.member_ids.includes(m.id) ? 'var(--ps-primary-light)' : 'transparent',
+                color: form.member_ids.includes(m.id) ? 'var(--ps-primary)' : 'var(--ps-muted)',
+                cursor:'pointer', fontSize:'0.8rem', fontWeight:600, fontFamily:'Sora,sans-serif'
+              }}>{m.username}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="d-flex gap-2 mt-4">
+        <button className="ps-btn ps-btn-primary" onClick={() => onConfirm({
+          ...form,
+          amount_paise: Math.round((parseFloat(form.amount)||0)*100),
+          payer_id: parseInt(form.payer_id),
+        })}>
+          <i className="bi bi-check-lg"></i> Confirm & Save
+        </button>
+        <button className="ps-btn ps-btn-outline" onClick={onDiscard}>
+          <i className="bi bi-x-lg"></i> Discard
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ========== Bill Item Assign UI ========== */
+function BillAssignUI({ items, members, onConfirm, onDiscard }) {
+  const [assignments, setAssignments] = useState(() =>
+    Object.fromEntries(items.map(item => [item.id, []]))
+  );
+
+  const toggleAssign = (itemId, memberId) =>
+    setAssignments(prev => {
+      const cur = prev[itemId] || [];
+      return { ...prev, [itemId]: cur.includes(memberId) ? cur.filter(x=>x!==memberId) : [...cur, memberId] };
+    });
+
+  const handleConfirm = () => {
+    // Build custom shares from assignments
+    const shareMap = {};
+    items.forEach(item => {
+      const assigned = assignments[item.id] || [];
+      if (assigned.length > 0) {
+        const share = Math.round(item.amount_paise / assigned.length);
+        assigned.forEach(uid => {
+          shareMap[uid] = (shareMap[uid] || 0) + share;
+        });
+      }
+    });
+    const totalPaise = items.reduce((s, i) => s + i.amount_paise, 0);
+    onConfirm({ totalPaise, custom_shares: shareMap, assignments });
+  };
+
+  return (
+    <div className="ps-card" style={{borderLeft:'4px solid var(--ps-warn)'}}>
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <i className="bi bi-receipt" style={{color:'var(--ps-warn)', fontSize:'1.2rem'}}></i>
+        <h6 style={{margin:0, fontWeight:700}}>Assign Bill Items</h6>
+      </div>
+      <div style={{display:'flex', flexDirection:'column', gap:8, marginBottom:20}}>
+        {items.map(item => (
+          <div key={item.id} style={{
+            padding:'10px 14px', background:'var(--ps-bg)', borderRadius:10,
+            display:'flex', alignItems:'center', gap:12, flexWrap:'wrap'
+          }}>
+            <div style={{flex:1}}>
+              <div style={{fontWeight:600, fontSize:'0.9rem'}}>{item.name}</div>
+              <div style={{fontSize:'0.8rem', color:'var(--ps-muted)'}}>
+                {item.quantity && `×${item.quantity} · `}{PS.formatMoney(item.amount_paise)}
+              </div>
+            </div>
+            <div style={{display:'flex', flexWrap:'wrap', gap:6}}>
+              {members.map(m => (
+                <button key={m.id} onClick={() => toggleAssign(item.id, m.id)}
+                  style={{
+                    width:28, height:28, borderRadius:'50%', border:'1.5px solid',
+                    borderColor: (assignments[item.id]||[]).includes(m.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
+                    background: (assignments[item.id]||[]).includes(m.id) ? 'var(--ps-primary)' : 'transparent',
+                    color: (assignments[item.id]||[]).includes(m.id) ? '#fff' : 'var(--ps-muted)',
+                    cursor:'pointer', fontSize:'0.7rem', fontWeight:700, fontFamily:'Sora,sans-serif'
+                  }}>
+                  {m.username[0].toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="d-flex gap-2">
+        <button className="ps-btn ps-btn-primary" onClick={handleConfirm}>
+          <i className="bi bi-check-lg"></i> Save Split
+        </button>
+        <button className="ps-btn ps-btn-outline" onClick={onDiscard}>Discard</button>
+      </div>
+    </div>
+  );
+}
+
+/* ========== Main AI Bot App ========== */
+function AiBotApp() {
+  const user = PS.getCurrentUser();
+  const [groups, setGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [nlText, setNlText] = useState('');
+  const [billText, setBillText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [billLoading, setBillLoading] = useState(false);
+  const [parsedExpense, setParsedExpense] = useState(null);
+  const [billItems, setBillItems] = useState(null);
+  const [activeTab, setActiveTab] = useState('nl');
+  const [savedExpense, setSavedExpense] = useState(null);
+
+  if (!user) { window.location.href = '/accounts/login/'; return null; }
+
+  useEffect(() => {
+    PS.api('/api/expenses/groups/').then(d => {
+      const arr = Array.isArray(d) ? d : d.results || [];
+      setGroups(arr);
+      if (arr.length > 0) setSelectedGroupId(String(arr[0].id));
+    });
+  }, []);
+
+  const selectedGroup = groups.find(g => String(g.id) === selectedGroupId);
+
+  /* Natural language parse */
+  const handleNLParse = async () => {
+    if (!nlText.trim()) { PS.toast('Enter some text to parse', 'error'); return; }
+    if (!selectedGroupId) { PS.toast('Select a group first', 'error'); return; }
+    setLoading(true);
+    setParsedExpense(null);
+    try {
+      const data = await PS.api('/api/ai/parse/natural/', {
+        method: 'POST',
+        body: JSON.stringify({ text: nlText, group_id: parseInt(selectedGroupId) }),
+      });
+      if (data.success) {
+        setParsedExpense(data.expense);
+      } else {
+        PS.toast(data.message || 'Could not parse — try being more specific', 'error');
+      }
+    } catch (err) {
+      PS.toast(err.error || 'AI parsing failed. Try again or use manual entry.', 'error');
+    } finally { setLoading(false); }
+  };
+
+  /* Bill text parse */
+  const handleBillParse = async () => {
+    if (!billText.trim()) { PS.toast('Paste a bill to parse', 'error'); return; }
+    setBillLoading(true);
+    setBillItems(null);
+    try {
+      const data = await PS.api('/api/ai/parse/bill/', {
+        method: 'POST',
+        body: JSON.stringify({ bill_text: billText, group_id: parseInt(selectedGroupId) }),
+      });
+      if (data.success && data.items) {
+        setBillItems(data.items);
+      } else {
+        PS.toast(data.message || 'Could not parse bill', 'error');
+      }
+    } catch (err) {
+      PS.toast(err.error || 'Bill parsing failed', 'error');
+    } finally { setBillLoading(false); }
+  };
+
+  /* Save confirmed expense */
+  const handleConfirmExpense = async (expenseData) => {
+    try {
+      await PS.api(`/api/expenses/groups/${selectedGroupId}/expenses/`, {
+        method: 'POST',
+        body: JSON.stringify(expenseData),
+      });
+      PS.toast('Expense saved! ✓');
+      setSavedExpense(expenseData);
+      setParsedExpense(null);
+      setNlText('');
+    } catch (err) {
+      PS.toast(err.error || 'Failed to save expense', 'error');
+    }
+  };
+
+  /* Save bill split */
+  const handleBillConfirm = async ({ totalPaise, custom_shares }) => {
+    const me = PS.getCurrentUser();
+    try {
+      await PS.api(`/api/expenses/groups/${selectedGroupId}/expenses/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          description: 'Bill split',
+          amount_paise: totalPaise,
+          payer_id: me?.id,
+          date: new Date().toISOString().split('T')[0],
+          split_mode: 'custom',
+          currency: 'INR',
+          member_ids: Object.keys(custom_shares).map(Number),
+          custom_shares,
+        }),
+      });
+      PS.toast('Bill split saved!');
+      setBillItems(null);
+      setBillText('');
+    } catch (err) {
+      PS.toast(err.error || 'Failed to save bill', 'error');
+    }
+  };
+
+  const nlExamples = [
+    "I paid 2400 for dinner last night, split between me, Aman and Priya, but Aman didn't have drinks so reduce his share by 300",
+    "Bill from Trupti was 1850, Aman and I shared, he didn't have desserts so reduce his share by 150",
+    "Petrol 800 paid by me, split equally with everyone",
+  ];
+
+  return (
+    <div style={{maxWidth:720, margin:'0 auto'}}>
+      <div className="mb-4">
+        <h2 style={{fontWeight:700}}>
+          <i className="bi bi-stars me-2" style={{color:'var(--ps-primary)'}}></i>
+          AI Expense Parser
+        </h2>
+        <p style={{color:'var(--ps-muted)', fontSize:'0.88rem'}}>
+          Describe an expense in plain English, or paste a restaurant bill — the AI will parse it for you.
+        </p>
+      </div>
+
+      {/* Group selector */}
+      <div className="ps-card mb-4" style={{padding:'14px 18px'}}>
+        <label className="ps-label">Target Group</label>
+        <select className="ps-input" value={selectedGroupId} onChange={e=>setSelectedGroupId(e.target.value)}>
+          {groups.length === 0 && <option value="">No groups — create one first</option>}
+          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+      </div>
+
+      {/* Tab switcher */}
+      <div style={{display:'flex', gap:4, marginBottom:20, borderBottom:'1.5px solid var(--ps-border)'}}>
+        {[['nl','Natural Language'],['bill','Paste Bill Text']].map(([id,label]) => (
+          <button key={id} onClick={() => setActiveTab(id)}
+            style={{
+              background:'none', border:'none', padding:'8px 16px', cursor:'pointer',
+              fontFamily:'Sora,sans-serif', fontWeight:600, fontSize:'0.88rem',
+              color: activeTab===id ? 'var(--ps-primary)' : 'var(--ps-muted)',
+              borderBottom: activeTab===id ? '2.5px solid var(--ps-primary)' : '2.5px solid transparent',
+            }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'nl' && (
+        <div>
+          <div className="ps-card mb-3">
+            <label className="ps-label">Describe your expense</label>
+            <textarea className="ps-input" rows={3} value={nlText}
+              onChange={e=>setNlText(e.target.value)}
+              placeholder="e.g. I paid 2400 for dinner last night, split between me, Aman and Priya..." />
+            <div style={{marginTop:10, display:'flex', flexWrap:'wrap', gap:6}}>
+              {nlExamples.map((ex,i) => (
+                <button key={i} onClick={() => setNlText(ex)}
+                  style={{
+                    fontSize:'0.75rem', padding:'3px 10px', borderRadius:20,
+                    border:'1px dashed var(--ps-border)', background:'transparent',
+                    color:'var(--ps-muted)', cursor:'pointer', fontFamily:'Sora,sans-serif',
+                    textAlign:'left'
+                  }}>
+                  Try: "{ex.slice(0,40)}…"
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="ps-btn ps-btn-primary" onClick={handleNLParse} disabled={loading || !selectedGroupId}>
+            {loading
+              ? <><span className="spinner-border spinner-border-sm me-2" />Parsing…</>
+              : <><i className="bi bi-stars me-2"></i>Parse Expense</>}
+          </button>
+
+          {parsedExpense && (
+            <div className="mt-4">
+              <ParsedExpenseForm parsed={parsedExpense} group={selectedGroup}
+                onConfirm={handleConfirmExpense}
+                onDiscard={() => setParsedExpense(null)} />
+            </div>
+          )}
+
+          {savedExpense && !parsedExpense && (
+            <div className="mt-3 ps-card" style={{borderLeft:'4px solid var(--ps-accent)', padding:'12px 16px'}}>
+              <i className="bi bi-check-circle me-2" style={{color:'var(--ps-accent)'}}></i>
+              <strong>Expense saved!</strong> — <a href="/expenses/">View in group →</a>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'bill' && (
+        <div>
+          <div className="ps-card mb-3">
+            <label className="ps-label">Paste Bill Text</label>
+            <textarea className="ps-input" rows={8} value={billText}
+              onChange={e=>setBillText(e.target.value)}
+              placeholder={`Paste bill text here, e.g.:\n\nTrishna Restaurant\nPrawn Koliwada      450\nFish Tikka          680\nMutton Biryani      520\nSoft Drinks × 4     200\n──────────────────\nSubtotal          1850\nGST (5%)            92\nTotal             1942`} />
+          </div>
+          <button className="ps-btn ps-btn-primary" onClick={handleBillParse}
+            disabled={billLoading || !selectedGroupId}>
+            {billLoading
+              ? <><span className="spinner-border spinner-border-sm me-2" />Parsing Bill…</>
+              : <><i className="bi bi-receipt me-2"></i>Parse Bill</>}
+          </button>
+
+          {billItems && selectedGroup && (
+            <div className="mt-4">
+              <BillAssignUI items={billItems} members={selectedGroup.members}
+                onConfirm={handleBillConfirm}
+                onDiscard={() => setBillItems(null)} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('aibot-root')).render(<AiBotApp />);
+{% endverbatim %}
+</script>
+{% endblock %}

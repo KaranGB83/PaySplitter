@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Sign In — PaySplitter{% endblock %}
+
+{% block content %}
+<div id="accounts-root"></div>
+{% endblock %}
+
+{% block scripts %}
+<script type="text/babel">
+{% verbatim %}
+  /* Accounts SPA: Login + Register tabs */
+  const { useState } = React;
+
+  function AccountsApp() {
+    const [tab, setTab] = useState('login');
+    const [loading, setLoading] = useState(false);
+    const [form, setForm] = useState({ username:'', email:'', password:'', password2:'' });
+
+    const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+    const handleLogin = async (e) => {
+      e.preventDefault();
+      setLoading(true);
+      try {
+        const data = await PS.api('/api/accounts/login/', {
+          method: 'POST',
+          body: JSON.stringify({ username: form.username, password: form.password }),
+        });
+        PS.setToken(data.token);
+        PS.setCurrentUser(data.user);
+        PS.toast('Welcome back, ' + data.user.username + '!');
+        setTimeout(() => { window.location.href = '/expenses/'; }, 600);
+      } catch (err) {
+        PS.toast(err.error || err.detail || 'Login failed', 'error');
+      } finally { setLoading(false); }
+    };
+
+    const handleRegister = async (e) => {
+      e.preventDefault();
+      if (form.password !== form.password2) {
+        PS.toast('Passwords do not match', 'error'); return;
+      }
+      setLoading(true);
+      try {
+        const data = await PS.api('/api/accounts/register/', {
+          method: 'POST',
+          body: JSON.stringify({ username: form.username, email: form.email, password: form.password }),
+        });
+        PS.setToken(data.token);
+        PS.setCurrentUser(data.user);
+        PS.toast('Account created! Welcome to PaySplitter 🎉');
+        setTimeout(() => { window.location.href = '/expenses/'; }, 700);
+      } catch (err) {
+        PS.toast(err.error || err.detail || 'Registration failed', 'error');
+      } finally { setLoading(false); }
+    };
+
+    return (
+      <div style={{ maxWidth: 440, margin: '60px auto 0' }}>
+        <div className="text-center mb-4">
+          <h1 style={{ fontSize:'2.2rem', fontWeight:700, color:'var(--ps-primary)' }}>
+            Pay<span style={{color:'var(--ps-accent)'}}>Splitter</span>
+          </h1>
+          <p style={{ color:'var(--ps-muted)', fontSize:'0.92rem' }}>
+            Smart expense splitting for groups
+          </p>
+        </div>
+        <div className="ps-card">
+          {/* Tabs */}
+          <div style={{ display:'flex', gap:4, marginBottom:24, background:'var(--ps-bg)', borderRadius:10, padding:4 }}>
+            {['login','register'].map(t => (
+              <button key={t} onClick={() => setTab(t)}
+                style={{
+                  flex:1, padding:'9px', border:'none', borderRadius:8, cursor:'pointer',
+                  fontFamily:'Sora,sans-serif', fontWeight:600, fontSize:'0.88rem',
+                  background: tab===t ? 'var(--ps-surface)' : 'transparent',
+                  color: tab===t ? 'var(--ps-primary)' : 'var(--ps-muted)',
+                  boxShadow: tab===t ? 'var(--ps-shadow)' : 'none',
+                  transition:'all 0.15s'
+                }}>
+                {t === 'login' ? 'Sign In' : 'Create Account'}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'login' ? (
+            <form onSubmit={handleLogin}>
+              <div className="mb-3">
+                <label className="ps-label">Username</label>
+                <input className="ps-input" type="text" value={form.username} required
+                  onChange={e => update('username', e.target.value)} placeholder="your username" />
+              </div>
+              <div className="mb-4">
+                <label className="ps-label">Password</label>
+                <input className="ps-input" type="password" value={form.password} required
+                  onChange={e => update('password', e.target.value)} placeholder="••••••••" />
+              </div>
+              <button className="ps-btn ps-btn-primary w-100" type="submit" disabled={loading}>
+                {loading ? <><span className="spinner-border spinner-border-sm me-2" />Signing in…</> : 'Sign In'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegister}>
+              <div className="mb-3">
+                <label className="ps-label">Username</label>
+                <input className="ps-input" type="text" value={form.username} required
+                  onChange={e => update('username', e.target.value)} placeholder="choose a username" />
+              </div>
+              <div className="mb-3">
+                <label className="ps-label">Email</label>
+                <input className="ps-input" type="email" value={form.email} required
+                  onChange={e => update('email', e.target.value)} placeholder="you@email.com" />
+              </div>
+              <div className="mb-3">
+                <label className="ps-label">Password</label>
+                <input className="ps-input" type="password" value={form.password} required
+                  onChange={e => update('password', e.target.value)} placeholder="••••••••" />
+              </div>
+              <div className="mb-4">
+                <label className="ps-label">Confirm Password</label>
+                <input className="ps-input" type="password" value={form.password2} required
+                  onChange={e => update('password2', e.target.value)} placeholder="••••••••" />
+              </div>
+              <button className="ps-btn ps-btn-primary w-100" type="submit" disabled={loading}>
+                {loading ? <><span className="spinner-border spinner-border-sm me-2" />Creating…</> : 'Create Account'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  ReactDOM.createRoot(document.getElementById('accounts-root')).render(<AccountsApp />);
+{% endverbatim %}
+</script>
+{% endblock %}
