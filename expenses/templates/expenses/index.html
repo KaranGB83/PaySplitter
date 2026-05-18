@@ -76,7 +76,7 @@ function CreateGroupModal({ show, onClose, onCreated }) {
     if (!name.trim()) { PS.toast('Group name required', 'error'); return; }
     setLoading(true);
     try {
-      const data = await PS.api('/expenses/groups/', {
+      const data = await PS.api('/api/expenses/groups/', {
         method: 'POST',
         body: JSON.stringify({ name, description: desc, member_ids: selectedMembers }),
       });
@@ -171,7 +171,7 @@ function AddExpenseModal({ show, onClose, group, onAdded }) {
         member_ids: selectedMembers,
         custom_shares: form.split_mode === 'custom' ? customShares : {},
       };
-      const data = await PS.api(`/expenses/groups/${group.id}/expenses/`, {
+      const data = await PS.api(`/api/expenses/groups/${group.id}/expenses/`, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
@@ -261,7 +261,7 @@ function BalanceView({ groupId }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    PS.api(`/expenses/groups/${groupId}/balances/`)
+    PS.api(`/api/expenses/groups/${groupId}/balances/`)
       .then(d => { setBalances(d); setLoading(false); })
       .catch(() => setLoading(false));
   }, [groupId]);
@@ -337,7 +337,7 @@ function ExpenseHistory({ groupId, members }) {
     if (filters.search) params.set('search', filters.search);
     if (filters.date_from) params.set('date_from', filters.date_from);
     if (filters.date_to) params.set('date_to', filters.date_to);
-    PS.api(`/expenses/groups/${groupId}/expenses/?${params}`)
+    PS.api(`/api/expenses/groups/${groupId}/expenses/?${params}`)
       .then(d => { setExpenses(d.results || d); setLoading(false); })
       .catch(() => setLoading(false));
   }, [groupId, filters]);
@@ -422,7 +422,7 @@ function GroupDetail({ groupId, onBack }) {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    PS.api(`/expenses/groups/${groupId}/`)
+    PS.api(`/api/expenses/groups/${groupId}/`)
       .then(d => { setGroup(d); setLoading(false); })
       .catch(() => setLoading(false));
   }, [groupId, refreshKey]);
@@ -434,7 +434,7 @@ function GroupDetail({ groupId, onBack }) {
 
   const handleExportCSV = async () => {
     try {
-      const res = await fetch(`/expenses/groups/${groupId}/export-csv/`, {
+      const res = await fetch(`/api/expenses/groups/${groupId}/export/csv/`, {
         headers: { 'Authorization': `Bearer ${PS.getToken()}` }
       });
       const blob = await res.blob();
