@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from django.shortcuts import render
 from .controller import (
     handle_create_group, handle_list_groups, handle_get_group,
     handle_add_member, handle_remove_member, handle_get_members,
@@ -81,3 +82,8 @@ def balances_view(request, group_id):
 def export_csv_view(request, group_id):
     """GET: download group ledger as CSV."""
     return handle_export_csv(group_id, request.user)
+
+
+def expenses_page(request):
+    """Render the frontend expenses SPA page."""
+    return render(request, 'expenses/index.html')

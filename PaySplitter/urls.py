@@ -16,19 +16,25 @@ Including another URLconf
 """
 
 
-"""
-PaySplitter URL Configuration
-Root URL dispatcher for all apps.
-"""
-
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.views.generic import RedirectView
 
 urlpatterns = [
+    # Home → login page
+    path('', RedirectView.as_view(url='/accounts/login/'), name='home'),
+
     path('admin/', admin.site.urls),
-    # App routes — all under /api/
+
+    # Frontend pages (HTML)
+    path('accounts/', include('accounts.pages_urls')),
+    path('expenses/', include('expenses.urls')),
+    path('aibot/', include('aibot.urls')),
+    path('messenger/', include('messenger.urls')),
+
+    # API routes (JSON)
     path('api/accounts/', include('accounts.urls')),
     path('api/expenses/', include('expenses.urls')),
     path('api/messenger/', include('messenger.urls')),

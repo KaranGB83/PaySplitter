@@ -4,6 +4,7 @@ Handle HTTP logic — parse request, call controller, return JsonResponse.
 All views that need auth use IsAuthenticated from DRF.
 """
 
+from django.shortcuts import render
 from django.http import JsonResponse
 from django.views import View
 from django.utils.decorators import method_decorator
@@ -60,3 +61,8 @@ def search_users_view(request):
     """Search users by username/email — for adding group members."""
     query = request.GET.get('q', '').strip()
     return handle_search_users(query, exclude_user=request.user)
+
+
+def accounts_page(request):
+    """Render the frontend accounts SPA page."""
+    return render(request, 'accounts/index.html')

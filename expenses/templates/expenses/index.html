@@ -44,15 +44,33 @@ function Modal({ show, title, onClose, children }) {
 }
 
 /* ========== Create Group Modal ========== */
-function CreateGroupModal({ show, onClose, onCreated, allUsers }) {
+function CreateGroupModal({ show, onClose, onCreated }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [searching, setSearching] = useState(false);
   const me = PS.getCurrentUser();
 
   const toggleMember = (id) =>
     setSelectedMembers(prev => prev.includes(id) ? prev.filter(x=>x!==id) : [...prev, id]);
+
+  useEffect(() => {
+    if (!query || query.trim().length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timeout = setTimeout(() => {
+      setSearching(true);
+      PS.api(`/api/accounts/search/?q=${encodeURIComponent(query.trim())}`)
+        .then(res => setSearchResults(res.users || []))
+        .catch(() => setSearchResults([]))
+        .finally(() => setSearching(false));
+    }, 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   const handleSubmit = async () => {
     if (!name.trim()) { PS.toast('Group name required', 'error'); return; }
@@ -64,7 +82,7 @@ function CreateGroupModal({ show, onClose, onCreated, allUsers }) {
       });
       PS.toast('Group created!');
       onCreated(data);
-      setName(''); setDesc(''); setSelectedMembers([]);
+      setName(''); setDesc(''); setQuery(''); setSearchResults([]); setSelectedMembers([]);
     } catch (err) {
       PS.toast(err.error || 'Failed to create group', 'error');
     } finally { setLoading(false); }
@@ -80,23 +98,36 @@ function CreateGroupModal({ show, onClose, onCreated, allUsers }) {
         <label className="ps-label">Description</label>
         <input className="ps-input" value={desc} onChange={e=>setDesc(e.target.value)} placeholder="optional" />
       </div>
+      <div className="mb-3">
+        <label className="ps-label">Search members</label>
+        <input className="ps-input" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Type at least 2 characters" />
+      </div>
       <div className="mb-4">
-        <label className="ps-label">Add Members</label>
-        <div style={{ display:'flex', flexWrap:'wrap', gap:8 }}>
-          {allUsers.filter(u => u.id !== me?.id).map(u => (
-            <button key={u.id} onClick={() => toggleMember(u.id)}
-              style={{
-                padding:'5px 12px', borderRadius:20, border:'1.5px solid',
-                borderColor: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
-                background: selectedMembers.includes(u.id) ? 'var(--ps-primary-light)' : 'transparent',
-                color: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-muted)',
-                cursor:'pointer', fontSize:'0.82rem', fontWeight:600,
-                fontFamily:'Sora,sans-serif'
-              }}>
-              {u.username}
-            </button>
-          ))}
-        </div>
+        {query.trim().length < 2 ? (
+          <div style={{ color:'var(--ps-muted)', fontSize:'0.85rem' }}>
+            Search by email or username (min 2 characters).
+          </div>
+        ) : searching ? (
+          <div style={{ color:'var(--ps-muted)', fontSize:'0.85rem' }}>Searching users…</div>
+        ) : searchResults.length === 0 ? (
+          <div style={{ color:'var(--ps-muted)', fontSize:'0.85rem' }}>No matching users found.</div>
+        ) : (
+          <div style={{ display:'flex', flexWrap:'wrap', gap:8 }}>
+            {searchResults.filter(u => u.id !== me?.id).map(u => (
+              <button key={u.id} onClick={() => toggleMember(u.id)}
+                style={{
+                  padding:'5px 12px', borderRadius:20, border:'1.5px solid',
+                  borderColor: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-border)',
+                  background: selectedMembers.includes(u.id) ? 'var(--ps-primary-light)' : 'transparent',
+                  color: selectedMembers.includes(u.id) ? 'var(--ps-primary)' : 'var(--ps-muted)',
+                  cursor:'pointer', fontSize:'0.82rem', fontWeight:600,
+                  fontFamily:'Sora,sans-serif'
+                }}>
+                {u.username}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <button className="ps-btn ps-btn-primary w-100" onClick={handleSubmit} disabled={loading}>
         {loading ? 'Creating…' : 'Create Group'}
@@ -483,19 +514,16 @@ function GroupDetail({ groupId, onBack }) {
 /* ========== Groups List Page ========== */
 function GroupsList({ onSelectGroup }) {
   const [groups, setGroups] = useState(null);
-  const [allUsers, setAllUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      PS.api('/expenses/groups/'),
-      PS.api('/accounts/users/'),
-    ]).then(([g, u]) => {
-      setGroups(Array.isArray(g) ? g : g.results || []);
-      setAllUsers(Array.isArray(u) ? u : u.results || []);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    PS.api('/expenses/groups/')
+      .then(g => {
+        setGroups(Array.isArray(g) ? g : g.results || []);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
   }, []);
 
   const handleCreated = (g) => {
@@ -567,7 +595,7 @@ function GroupsList({ onSelectGroup }) {
       )}
 
       <CreateGroupModal show={showCreate} onClose={() => setShowCreate(false)}
-        onCreated={handleCreated} allUsers={allUsers} />
+        onCreated={handleCreated} />
     </div>
   );
 }

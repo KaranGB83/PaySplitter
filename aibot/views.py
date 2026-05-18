@@ -3,6 +3,7 @@ AI Bot Views
 HTTP layer for AI parsing endpoints.
 """
 
+from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from .controller import handle_parse_natural, handle_parse_bill
@@ -28,3 +29,8 @@ def parse_bill_view(request):
     Returns parsed line items for assignment UI.
     """
     return handle_parse_bill(request.user, request.data)
+
+
+def aibot_page(request):
+    """Render the frontend AI bot SPA page."""
+    return render(request, 'aibot/index.html')
