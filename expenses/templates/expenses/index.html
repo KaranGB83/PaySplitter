@@ -81,7 +81,7 @@ function CreateGroupModal({ show, onClose, onCreated }) {
         body: JSON.stringify({ name, description: desc, member_ids: selectedMembers }),
       });
       PS.toast('Group created!');
-      onCreated(data);
+      onCreated(data.group || data);
       setName(''); setDesc(''); setQuery(''); setSearchResults([]); setSelectedMembers([]);
     } catch (err) {
       PS.toast(err.error || 'Failed to create group', 'error');
@@ -269,7 +269,7 @@ function BalanceView({ groupId }) {
   if (loading) return <Spinner />;
   if (!balances) return <Empty icon="bi-exclamation-circle" title="Could not load balances" />;
 
-  const { member_balances = [], settlements = [] } = balances;
+  const { balances: member_balances = [], settle_up: settlements = [] } = balances;
 
   return (
     <div>
@@ -279,14 +279,14 @@ function BalanceView({ groupId }) {
           <div key={mb.user_id} className="col-6 col-md-4 col-lg-3">
             <div className="ps-card" style={{padding:16}}>
               <div style={{fontSize:'0.8rem', fontWeight:600, color:'var(--ps-muted)', marginBottom:4}}>
-                {mb.username}
+                {mb.user?.username}
               </div>
-              <div className={`ps-amount ${mb.net_balance >= 0 ? 'positive' : 'negative'}`}
+              <div className={`ps-amount ${mb.net_paise >= 0 ? 'positive' : 'negative'}`}
                 style={{fontSize:'1.1rem'}}>
-                {mb.net_balance >= 0 ? '+' : ''}{PS.formatMoney(mb.net_balance)}
+                {mb.net_balance >= 0 ? '+' : ''}{PS.formatMoney(mb.net_paise)}
               </div>
               <div style={{fontSize:'0.72rem', color:'var(--ps-muted)'}}>
-                {mb.net_balance > 0 ? 'is owed' : mb.net_balance < 0 ? 'owes' : 'settled'}
+                {mb.net_paise > 0 ? 'is owed' : mb.net_paise < 0 ? 'owes' : 'settled'}
               </div>
             </div>
           </div>
@@ -310,9 +310,9 @@ function BalanceView({ groupId }) {
                 display:'flex', alignItems:'center', gap:10, padding:'12px 16px',
                 background:'var(--ps-bg)', borderRadius:10
               }}>
-                <span style={{fontWeight:600}}>{s.from_username}</span>
+                <span style={{fontWeight:600}}>{s.from?.username}</span>
                 <i className="bi bi-arrow-right" style={{color:'var(--ps-primary)'}}></i>
-                <span style={{fontWeight:600}}>{s.to_username}</span>
+                <span style={{fontWeight:600}}>{s.to?.username}</span>
                 <span className="ms-auto ps-amount" style={{color:'var(--ps-danger)', fontWeight:700}}>
                   {PS.formatMoney(s.amount_paise)}
                 </span>
@@ -518,7 +518,7 @@ function GroupsList({ onSelectGroup }) {
   const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
-    PS.api('/expenses/groups/')
+    PS.api('/api/expenses/groups/')
       .then(g => {
         setGroups(Array.isArray(g) ? g : g.results || []);
         setLoading(false);
@@ -527,7 +527,8 @@ function GroupsList({ onSelectGroup }) {
   }, []);
 
   const handleCreated = (g) => {
-    setGroups(prev => [g, ...prev]);
+  const group = g.group || g;   // unwrap if backend returned { group: {...} }
+  setGroups(prev => [group, ...prev]);
     setShowCreate(false);
   };
 
