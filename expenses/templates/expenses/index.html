@@ -423,7 +423,7 @@ function GroupDetail({ groupId, onBack }) {
 
   useEffect(() => {
     PS.api(`/api/expenses/groups/${groupId}/`)
-      .then(d => { setGroup(d); setLoading(false); })
+      .then(d => { setGroup(d.group || d); setLoading(false); })
       .catch(() => setLoading(false));
   }, [groupId, refreshKey]);
 
@@ -520,7 +520,7 @@ function GroupsList({ onSelectGroup }) {
   useEffect(() => {
     PS.api('/api/expenses/groups/')
       .then(g => {
-        setGroups(Array.isArray(g) ? g : g.results || []);
+        setGroups(Array.isArray(g) ? g : g.groups || g.results || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
