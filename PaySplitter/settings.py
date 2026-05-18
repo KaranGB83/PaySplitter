@@ -64,7 +64,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'PaySplitter.wsgi.application'
 
-# DATABASE — PostgreSQL
+# DATABA Configuration — PostgreSQL
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
